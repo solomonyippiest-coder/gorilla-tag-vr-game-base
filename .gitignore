@@ -1,0 +1,7 @@
+# keys and secrets
+*token*.txt
+.env
+.env.*
+# build output (the itch.io zip is just index.html zipped)
+*.zip
+node_modules/
