@@ -2144,7 +2144,7 @@ for (let dst = 0; dst < NN; dst++) { // BFS from each destination: hop[n][dst] =
 }
 
 // ---------- Networking (PeerJS; host is the authority) ----------
-const NET = { role: 'host', peer: null, conns: new Map(), host: null, myId: 'host', code: '', sendT: 0, bcT: 0, rxT: 0, joinTO: 0, pub: false, max: 10 }; // pub: a public quick-play room; max: players per room
+const NET = { role: 'host', peer: null, conns: new Map(), host: null, myId: 'host', code: '', sendT: 0, bcT: 0, rxT: 0, joinTO: 0, pub: false, max: Infinity }; // pub: a public quick-play room; max: players per room
 const ICE = { iceServers: [ // several ways through home routers; the relays carry the game when a direct link is impossible
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' },
   { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }], sdpSemantics: 'unified-plan' };
@@ -2245,7 +2245,7 @@ function joinRoom(code, qi = -1, att = 0) { // qi >= 0: quick play, trying publi
   });
 }
 // Quick play: no code. The public rooms PUBA, PUBB... fill up in order: join the first one with a free place, or open it if nobody has.
-const PUBS = ['PUBA']; // one big public lobby, 10 players max
+const PUBS = ['PUBA']; // one big public lobby, no player limit
 function quickPlay(i = 0, att = 0) {
   if (!window.Peer || i >= PUBS.length || att > 10) { leaveNet(); return netMsg('bad'); }
   joinRoom(PUBS[i], i, att);
