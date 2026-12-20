@@ -150,7 +150,7 @@ button:focus-visible{outline:3px solid var(--ember);outline-offset:4px}
 // ---------- Tuning (tweak these first) ----------
 const CFG = {
   handR: 0.06, skin: 0.02,          // hand size, and how close a hand must stay to keep its grip
-  jumpMul: 1.2, maxSpeed: 7,        // fling strength and cap (m/s)
+  jumpMul: 1.3, maxSpeed: 7,        // fling strength and cap (m/s)
   grabSpeed: 0.5, letGo: 0.2, launchMin: 1.0, // grab only when moving into a surface faster than grabSpeed; let go when moving away faster than letGo; pushes weaker than launchMin do not launch (m/s)
        // a hand grabs a surface only while moving into it faster than this (m/s), and lets go when it moves away faster than the second
   armLen: 1.25,                     // ape arms: your hands reach this many times farther from your head than in real life
@@ -2806,7 +2806,7 @@ function xrStep(dt) {
     if (!h.lp) h.lp = V(); if (!h.hv) h.hv = V();
     tmp2.copy(h.grip.position).sub(camera.position).multiplyScalar(CFG.armLen).add(camera.position);
     if (h.fresh) { h.last.copy(h.h); h.lp.copy(tmp2); h.hv.set(0, 0, 0); h.fresh = false; }
-    h.hv.copy(tmp2).sub(h.lp).multiplyScalar(1 / Math.max(dt, 1e-3)).applyQuaternion(rig.quaternion); h.lp.copy(tmp2);
+    tmp3.copy(tmp2).sub(h.lp).multiplyScalar(1 / Math.max(dt, 1e-3)).applyQuaternion(rig.quaternion); h.hv.lerp(tmp3, 0.6); h.lp.copy(tmp2); // lightly smoothed, so one noisy tracking frame can't grab or let go
     tmp.copy(h.h); push(tmp, CFG.handR, h.res);
     const inward = h.res.pen || h.res.touch ? -h.hv.dot(h.res.n) : 0; // + while the hand is moving into the surface it touches
     if (h.touch && h.res.touch) { off.subVectors(h.last, h.h); if (inward < -CFG.letGo || off.dot(h.n) < -0.002) { h.touch = false; h.coolT = T + 0.15; continue; } } // pulling away lets go at once
@@ -2816,7 +2816,7 @@ function xrStep(dt) {
   }
   if (n) {
     sum.divideScalar(n); if (sum.length() > CFG.maxStep) sum.setLength(CFG.maxStep);
-    rig.position.add(sum); if (!fresh) hist.push([sum.clone().divideScalar(dt), T]); while (hist.length && T - hist[0][1] > 0.22) hist.shift(); vel.set(0, 0, 0);
+    rig.position.add(sum); if (!fresh) { const pv = sum.clone().divideScalar(dt); if (hist.length) pv.lerp(hist[hist.length - 1][0], 0.35); hist.push([pv, T]); } // each push is blended with the one before, so a single spiky frame can't throw you across the room; while (hist.length && T - hist[0][1] > 0.22) hist.shift(); vel.set(0, 0, 0);
   } else if (wasHeld) {
     // let go: fly off with the strongest recent push (a push from longer ago counts for less), not the slow end of the stroke
     vel.set(0, 0, 0); let best = 0; for (const [v, t] of hist) { const w = Math.max(0, 1 - (T - t) / 0.3), m = v.length() * w; if (m > best) { best = m; vel.copy(v).multiplyScalar(w); } }
