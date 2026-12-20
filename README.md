@@ -18,9 +18,11 @@ Multiplayer works across VR, computer and phone players through PeerJS. Voice ch
 
 ## Controls
 
-- **VR:** swing your arms to move.
+- **VR:** swing your arms to move. Your ape arms reach farther than your real ones. A hand grabs a surface only when it pushes into it and lets go when you pull away, so a hard shove down hops you into the air.
 - **Computer:** WASD to move, mouse to look, Space to jump, Shift to sprint, C to creep.
 - **Phone:** thumbstick on the left, drag to look, tap to interact, and buttons to jump and sprint.
+
+**Volume:** four speaker icons on the lobby's west wall (muted, quiet, medium, loud). It starts at medium and remembers your choice.
 
 Secrets: type 919191 to jump to the Run. 1 2 3 3 2 3 does something else.
 
