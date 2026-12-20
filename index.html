@@ -1729,7 +1729,7 @@ const hands = [0, 1].map(i => {
   return h;
 });
 const handBy = side => hands.find(h => h.side === side && h.src) || hands.find(h => h.src);
-const avatars = new Map();
+const avatars = new Map(), orbG = new THREE.SphereGeometry(0.045, 10, 8);
 const eyeWhite = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x606060 }), pupilMat = new THREE.MeshBasicMaterial({ color: 0x050505 });
 const mouthMat = new THREE.MeshBasicMaterial({ color: 0x1e0707 }), tongueMat = new THREE.MeshLambertMaterial({ color: 0xe8607e, emissive: 0x2a0a10 });
 const toothMat = new THREE.MeshLambertMaterial({ color: 0xfffbe8, emissive: 0x444444 }), browMat = new THREE.MeshLambertMaterial({ color: 0x1c1410 });
@@ -1742,7 +1742,7 @@ function avatar(id, color) {
   let a = avatars.get(id);
   if (a && a.color === color) return a;
   if (a) { dropAvatar(a); avatars.delete(id); }
-  const fur = new THREE.MeshLambertMaterial({ color: furTint(color), map: TEX.fur }), face = new THREE.MeshLambertMaterial({ color: 0xffffff, map: TEX.face }), iris = new THREE.MeshBasicMaterial({ color, fog: false });
+  const fur = new THREE.MeshLambertMaterial({ color: furTint(color), map: TEX.fur, emissive: new THREE.Color(color).multiplyScalar(0.22) }), face = new THREE.MeshLambertMaterial({ color: 0xffffff, map: TEX.face }), iris = new THREE.MeshBasicMaterial({ color, fog: false });
   const handM = new THREE.MeshLambertMaterial({ color: furTint(color), map: TEX.fur, emissive: new THREE.Color(color).multiplyScalar(0.2) });
   const o = new THREE.Group(), head = new THREE.Group(), body = new THREE.Group();
   ball(fur, [0.17, 0.16, 0.17], [0, 0, 0], head);
@@ -1777,6 +1777,7 @@ function avatar(id, color) {
   skinify(o, new Set([faceG, ...ears.map(e => e.ear)]));
   a = { skinned: true, mats: new Set([fur, face, iris, handM]), o, head, body, armL, armR, hl: LH.g, hr: RH.g, LH, RH, faceG, mouth, tongue, jaw, eyes, brows, ears, color,
         t: { h: V(), l: V(), r: V(), y: 0, ql: new THREE.Quaternion(), qr: new THREE.Quaternion() }, init: false, v: 0, mo: 0, bul: 0, gl: 0.3, gr: 0.3 };
+  a.orb = new THREE.Mesh(orbG, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 })); a.mats.add(a.orb.material); o.add(a.orb); // a glowing marker in the player's colour, so you can spot them across a dark map
   avatars.set(id, a); return a;
 }
 const eyeT = V(), camW = V();
@@ -2250,7 +2251,10 @@ function quickPlay(i = 0, att = 0) {
   joinRoom(PUBS[i], i, att);
 }
 // everyone lands in the one big lobby on their own; a private code on the keypad still works (not with ?debug, which the tests use)
-if (!new URLSearchParams(location.search).has('debug')) setTimeout(() => { if (!NET.peer) quickPlay(0); }, 2500);
+if (!new URLSearchParams(location.search).has('debug')) { // only a page someone is actually playing joins (not a preview, a background tab or a thumbnail)
+  const joinOnce = () => { for (const e of ['pointerdown', 'keydown', 'touchstart']) removeEventListener(e, joinOnce, true); setTimeout(() => { if (!NET.peer && document.visibilityState === 'visible') quickPlay(0); }, 1500); };
+  for (const e of ['pointerdown', 'keydown', 'touchstart']) addEventListener(e, joinOnce, true);
+}
 function onHostData(id, d) {
   const p = players.get(id); if (!p || !d) return;
   try {
@@ -2705,11 +2709,13 @@ function applyView(dt) {
     const f = a.init ? k(dt) : 1; a.init = true;
     a.head.position.lerp(a.t.h, f); a.hl.position.lerp(a.t.l, f); a.hr.position.lerp(a.t.r, f);
     let dy = (+yaw || 0) - a.head.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.head.rotation.y += dy * f;
-    a.body.rotation.y = a.head.rotation.y; a.body.position.copy(a.head.position).y -= 0.45;
+    a.orb.position.copy(a.head.position).y += 0.42 + Math.sin(T * 2 + a.t.h.x) * 0.02; a.body.rotation.y = a.head.rotation.y; a.body.position.copy(a.head.position).y -= 0.45;
     if (!a.skinned) for (const [arm, hand, s] of [[a.armL, a.hl, -1], [a.armR, a.hr, 1]]) { a.body.localToWorld(sh.set(s * 0.22, 0.14, 0)); stretchArm(arm, sh, hand.position); }
     if (q.length === 8) { a.t.ql.fromArray(q, 0).normalize(); a.t.qr.fromArray(q, 4).normalize(); a.hl.quaternion.slerp(a.t.ql, f); a.hr.quaternion.slerp(a.t.qr, f); }
     a.o.visible = !taken && mapOf(a.t.h) === me.map; // apes on other maps are not drawn
-    if (!taken) animateFace(a, dt, +v || 0, +gl || 0, +gr || 0);
+    const far = a.o.visible && a.head.position.distanceToSquared(camera.getWorldPosition(camW)) > 49; // beyond 7 m the face is too small to see: skip its parts (a dozen draw calls each)
+    if (a.faceG.visible === far) { a.faceG.visible = !far; for (const e of a.ears) e.ear.visible = !far; }
+    if (!taken && !far) animateFace(a, dt, +v || 0, +gl || 0, +gr || 0);
   }
   for (const [id, a] of avatars) if (!seen.has(id)) { dropAvatar(a); avatars.delete(id); }
   if (view.sc !== beastView.sc) { // it screams when it spots someone or takes them
@@ -3772,7 +3778,7 @@ addEventListener('resize', () => {
 });
 
 // Debug handle for testing: open the page with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.HP = { quickPlay, pressPanel, get T() { return T; }, set T(v) { T = v; }, xrStep, hands, G, BACKDROP, DRS, SONG, get cDur() { return C_DUR; }, CH, HALL, hallS, hallAt, startChase, resetChase, chaseCaught, giant, GB, HG, PITS, inHall, get audio() { return { ac, master, rainHi, rainLo, crickets, mBus, cBus, lBus }; }, SFX, BED, syncSelf, cols, push, mkRes, CFG, VOICE, micStart, EV, MARI, BATS, FLY, fireEv, hitBar, K, lurkView, lurker, TH, inThroat, thOpen, DR, vig, snd: { scream, shriek, keen, stomp, chitter, clawPlant, lClick, lInhale, lStepSound, splash, iceCrack, croak, iceBoom, owl, twigSnap, gust, rockfall, creak, bloop, thunder, chime, touchSound, doomHit, sfx }, WX, MUSIC, toggleMusic, G, M, C, LS, LV, LM, mapOf, spawnOf, players, rig, me, NET, MIC, avatars, DOOM, startDoom, scene, camera, THREE, panels, keys, node, applyQuality, teleport, renderer, GHOST, ghost, mirror, get selfA() { return selfA; }, get view() { return view; }, get fps() { return fps; }, get quality() { return quality; } };
+if (new URLSearchParams(location.search).has('debug')) window.HP = { avatar, avatars, animateFace, quickPlay, pressPanel, get T() { return T; }, set T(v) { T = v; }, xrStep, hands, G, BACKDROP, DRS, SONG, get cDur() { return C_DUR; }, CH, HALL, hallS, hallAt, startChase, resetChase, chaseCaught, giant, GB, HG, PITS, inHall, get audio() { return { ac, master, rainHi, rainLo, crickets, mBus, cBus, lBus }; }, SFX, BED, syncSelf, cols, push, mkRes, CFG, VOICE, micStart, EV, MARI, BATS, FLY, fireEv, hitBar, K, lurkView, lurker, TH, inThroat, thOpen, DR, vig, snd: { scream, shriek, keen, stomp, chitter, clawPlant, lClick, lInhale, lStepSound, splash, iceCrack, croak, iceBoom, owl, twigSnap, gust, rockfall, creak, bloop, thunder, chime, touchSound, doomHit, sfx }, WX, MUSIC, toggleMusic, G, M, C, LS, LV, LM, mapOf, spawnOf, players, rig, me, NET, MIC, avatars, DOOM, startDoom, scene, camera, THREE, panels, keys, node, applyQuality, teleport, renderer, GHOST, ghost, mirror, get selfA() { return selfA; }, get view() { return view; }, get fps() { return fps; }, get quality() { return quality; } };
 
 // ---------- Main loop ----------
 const clock = new THREE.Clock(); const lastMe = V(); let mySpd = 0;
@@ -3864,7 +3870,16 @@ renderer.setAnimationLoop(() => {
   voiceStep(dt); funStep(dt);
   if (NET.role === 'host') {
     hostStep(dt); crawlStep(dt); lurkStep(dt); listenStep(dt); view = snapshot();
-    if (NET.conns.size && (NET.bcT -= dt) <= 0) { NET.bcT = 0.05; for (const c of NET.conns.values()) if (c.open) c.send(view); }
+    if (NET.conns.size && (NET.bcT -= dt) <= 0) {
+      NET.bcT = 0.05 + 0.008 * NET.conns.size; // a fuller lobby gets slightly fewer updates each
+      let str = null; // encode the snapshot ONCE for everybody (it used to be re-encoded for every player), and skip a player whose line is backed up instead of piling on
+      for (const c of NET.conns.values()) {
+        if (!c.open) continue;
+        const dc = c.dataChannel;
+        if (dc && dc.readyState === 'open') { if (dc.bufferedAmount > 32768) continue; if (str === null) str = new TextEncoder().encode(JSON.stringify(view)); try { dc.send(str); } catch (e) {} } // same bytes PeerJS's json mode would send
+        else c.send(view);
+      }
+    }
   }
   applyView(dt); chaseStep(dt); mood(dt); weatherStep(dt); musicStep(); doomStep(dt);
   { const sp = hdist(me.h, lastMe) / Math.max(dt, 1e-3); lastMe.copy(me.h); mySpd += (Math.min(sp, 12) - mySpd) * Math.min(1, dt * 6); } // the ice groans under you when you go fast

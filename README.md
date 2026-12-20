@@ -43,7 +43,7 @@ Secrets: type 919191 to jump to the Run. 1 2 3 3 2 3 does something else.
 
 ## Multiplayer
 
-- **One big lobby:** you join automatically when the game loads (10 players max). The first player hosts; if the host leaves someone reopens it. The globe button retries.
+- **One big lobby:** you join automatically on your first tap or key press (10 players max). The first player hosts; if the host leaves someone reopens it. The globe button retries.
 - **Private rooms:** the keypad's four-colour code, as before.
 - Quick play joins strangers, and the mic is on by default.
 - Online play uses the public PeerJS cloud and TURN servers. It has only been tested against a local PeerJS server.
