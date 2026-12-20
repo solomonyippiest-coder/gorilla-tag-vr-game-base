@@ -40,3 +40,14 @@ Secrets: type 919191 to jump to the Run. 1 2 3 3 2 3 does something else.
 - **Game testing:** BOB
 - **Sound effects:** CC0 recordings from Freesound.org
 - **Libraries:** three.js and PeerJS (both MIT licence)
+
+## Multiplayer
+
+- **Quick play:** the globe button on the lobby's north wall (right of the woods door) puts you in a public room. The first player hosts, later players join (up to 8), and if the host leaves someone reopens the room.
+- **Private rooms:** the keypad's four-colour code, as before.
+- Quick play joins strangers, and the mic is on by default.
+- Online play uses the public PeerJS cloud and TURN servers. It has only been tested against a local PeerJS server.
+
+## VR movement
+
+Hands grab only when pushed into a surface. A weak push does not launch you, so standing still no longer bounces.

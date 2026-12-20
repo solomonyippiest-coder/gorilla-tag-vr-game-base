@@ -151,7 +151,8 @@ button:focus-visible{outline:3px solid var(--ember);outline-offset:4px}
 const CFG = {
   handR: 0.06, skin: 0.02,          // hand size, and how close a hand must stay to keep its grip
   jumpMul: 1.2, maxSpeed: 7,        // fling strength and cap (m/s)
-  grabSpeed: 0.3, letGo: 0.12,      // a hand grabs a surface only while moving into it faster than this (m/s), and lets go when it moves away faster than the second
+  grabSpeed: 0.5, letGo: 0.2, launchMin: 1.0, // grab only when moving into a surface faster than grabSpeed; let go when moving away faster than letGo; pushes weaker than launchMin do not launch (m/s)
+       // a hand grabs a surface only while moving into it faster than this (m/s), and lets go when it moves away faster than the second
   armLen: 1.25,                     // ape arms: your hands reach this many times farther from your head than in real life
   drag: 3.5,                        // how fast sliding on the ground dies away (per second)
   maxStep: 0.35, gravity: 9.8,
@@ -711,6 +712,7 @@ function icon(g, id, cx, cy, s, col) {
     case 'host': g.beginPath(); g.arc(0, 14, 10, 0, 7); g.fill(); for (const r of [28, 48]) { g.beginPath(); g.arc(0, 14, r, -2.5, -0.64); g.stroke(); } break;
     case 'join': P([[8, -42], [42, -42], [42, 42], [8, 42]]); g.stroke(); P([[-46, 0], [20, 0]]); g.stroke(); P([[0, -20], [20, 0], [0, 20]]); g.stroke(); break;
     case 'leave': P([[-32, -32], [32, 32]]); g.stroke(); P([[32, -32], [-32, 32]]); g.stroke(); break;
+    case 'online': { P([[0, -24], [-30, 20], [30, 20], [0, -24]]); g.stroke(); for (const [x, y] of [[0, -24], [-30, 20], [30, 20]]) { g.beginPath(); g.arc(x, y, 14, 0, 7); g.fill(); } break; }
     case 'v0': case 'v1': case 'v2': case 'v3': {
       const n = +id[1]; g.beginPath(); g.moveTo(-44, -14); g.lineTo(-26, -14); g.lineTo(-4, -34); g.lineTo(-4, 34); g.lineTo(-26, 14); g.lineTo(-44, 14); g.closePath(); g.fill();
       if (!n) { P([[12, -18], [46, 18]]); g.stroke(); P([[46, -18], [12, 18]]); g.stroke(); }
@@ -1366,8 +1368,10 @@ const keyBtns = [];
 COLORS.forEach((c, i) => keyBtns.push({ id: LETTERS[i], color: c, x: (i % 4) / 4, y: (i / 4 | 0) * 0.27, w: 0.25, h: 0.27 }));
 ['DEL', 'HOST', 'JOIN', 'LEAVE'].forEach((id, i) => keyBtns.push({ id, icon: id.toLowerCase(), x: i / 4, y: 0.58, w: 0.25, h: 0.4 }));
 const NETLIGHT = { idle: '#4a4a4a', busy: '#ffb02e', ok: '#5fff7a', bad: '#ff3b30' };
+const PUB = { on: false }; // the room is a public quick-play room (declared early: the screen draws before the network code exists)
 const screen = makePanel(1.3, 0.62, 640, 300, LOBBY.x - 4.97, 2.15, LOBBY.z, Math.PI / 2, 0, [], () => {}, g => {
-  for (let i = 0; i < 4; i++) {
+  if (PUB.on) icon(g, 'online', 248, 80, 120, '#8ff4ff');
+  else for (let i = 0; i < 4; i++) {
     const x = 34 + i * 112, y = 34; g.strokeStyle = '#6b5d4c'; g.lineWidth = 6; g.strokeRect(x, y, 92, 92);
     if (typed[i]) { g.fillStyle = hex(COLORS[LETTERS.indexOf(typed[i])]); g.fillRect(x + 9, y + 9, 74, 74); }
   }
@@ -1385,6 +1389,8 @@ makePanel(1.2, 0.78, 600, 390, LOBBY.x - 4.76, 1.2, LOBBY.z, Math.PI / 2, -0.5, 
 const colorBtns = COLORS.map((c, i) => ({ id: 'c' + i, color: c, x: (i % 4) / 4, y: (i / 4 | 0) * 0.5, w: 0.25, h: 0.5 }));
 makePanel(1.2, 0.6, 480, 240, LOBBY.x + 4.97, 1.4, LOBBY.z + 3, -Math.PI / 2, 0, colorBtns, id => pickColor(COLORS[+id.slice(1)]));
 const qBtns = [['low', 'q1'], ['med', 'q2'], ['high', 'q3']].map(([id, ic], i) => ({ id, icon: ic, x: i / 3, y: 0.36, w: 1 / 3, h: 0.62 }));
+// Quick play: one big button on the north wall, right of the woods door
+makePanel(1.5, 0.8, 600, 320, LOBBY.x + 2.9, 1.55, LOBBY.z - 5 + 0.03, 0, 0, [{ id: 'quick', icon: 'online', x: 0.03, y: 0.05, w: 0.94, h: 0.9 }], () => quickPlay(0));
 // Volume: four speakers (muted, quiet, medium, loud), saved on this device. Everything the game plays goes through one master gain.
 const VOLS = [0, 0.2, 0.45, 0.9];
 let volIdx = (() => { try { const v = parseInt(localStorage.getItem('hollowpines-vol'), 10); return v >= 0 && v < VOLS.length ? v : 2; } catch (e) { return 2; } })();
@@ -2137,7 +2143,7 @@ for (let dst = 0; dst < NN; dst++) { // BFS from each destination: hop[n][dst] =
 }
 
 // ---------- Networking (PeerJS; host is the authority) ----------
-const NET = { role: 'host', peer: null, conns: new Map(), host: null, myId: 'host', code: '', sendT: 0, bcT: 0, rxT: 0, joinTO: 0 };
+const NET = { role: 'host', peer: null, conns: new Map(), host: null, myId: 'host', code: '', sendT: 0, bcT: 0, rxT: 0, joinTO: 0, pub: false, max: 8 }; // pub: a public quick-play room; max: players per room
 const ICE = { iceServers: [ // several ways through home routers; the relays carry the game when a direct link is impossible
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' },
   { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }], sdpSemantics: 'unified-plan' };
@@ -2190,31 +2196,34 @@ function leaveNet() {
   for (const pid of [...VOICE.calls.keys(), ...VOICE.rx.keys()]) dropVoice(pid);
   clearTimeout(NET.joinTO);
   try { NET.peer && NET.peer.destroy(); } catch (e) {}
-  NET.peer = null; NET.conns.clear(); NET.host = null; NET.role = 'host'; NET.myId = 'host'; NET.code = ''; EV.seen = -1;
+  NET.peer = null; NET.conns.clear(); NET.host = null; NET.role = 'host'; NET.myId = 'host'; NET.code = ''; NET.pub = PUB.on = false; EV.seen = -1;
   for (const id of [...players.keys()]) if (id !== 'host') dropPlayer(id);
   if (!players.has('host')) addPlayer('host');
 }
-function hostRoom(tries = 0) {
+function hostRoom(tries = 0, fixed = null, qi = -1, att = 0) { // fixed: the code of a public room (quick play)
   if (!window.Peer) return netMsg('bad');
   leaveNet(); resetAll();
-  const code = Array.from({ length: 4 }, () => LETTERS[Math.random() * LETTERS.length | 0]).join('');
+  const code = fixed || Array.from({ length: 4 }, () => LETTERS[Math.random() * LETTERS.length | 0]).join('');
   netMsg('busy');
   const peer = NET.peer = new Peer(ROOM_PREFIX + code, peerOpts()); keepPeer(peer);
-  peer.on('open', () => { NET.code = code; typed = code; netMsg('ok'); screen.draw(); });
+  peer.on('open', () => { NET.code = code; NET.pub = PUB.on = !!fixed; typed = fixed ? '' : code; netMsg('ok'); screen.draw(); });
   peer.on('connection', c => {
-    c.on('open', () => { const old = NET.conns.get(c.peer); if (old && old !== c) try { old.close(); } catch (e) {} NET.conns.set(c.peer, c); if (!players.has(c.peer)) addPlayer(c.peer); });
+    c.on('open', () => {
+      if (!NET.conns.has(c.peer) && players.size >= NET.max) { try { c.send({ t: 'full' }); } catch (e) {} setTimeout(() => { try { c.close(); } catch (e) {} }, 400); return; } // the room is full
+      const old = NET.conns.get(c.peer); if (old && old !== c) try { old.close(); } catch (e) {} NET.conns.set(c.peer, c); if (!players.has(c.peer)) addPlayer(c.peer); });
     c.on('data', d => onHostData(c.peer, d));
     c.on('close', () => { if (NET.conns.get(c.peer) === c) { NET.conns.delete(c.peer); dropPlayer(c.peer); dropVoice(c.peer); } });
     c.on('error', () => {});
   });
   peer.on('error', e => { // that code is taken: quietly try another. A player failing to reach us is not our problem
     if (NET.peer !== peer) return;
+    if (e && e.type === 'unavailable-id' && fixed) return void setTimeout(() => quickPlay(qi, att + 1), 300 + Math.random() * 700); // someone opened it a moment ago: go and join it
     if (e && e.type === 'unavailable-id' && tries < 4) return hostRoom(tries + 1);
     if (e && /peer-unavailable|webrtc|network|server-error|socket/.test(e.type) && NET.code) return;
     netMsg('bad');
   });
 }
-function joinRoom(code) {
+function joinRoom(code, qi = -1, att = 0) { // qi >= 0: quick play, trying public room number qi
   if (!window.Peer) return netMsg('bad');
   code = String(code).trim().toUpperCase(); if (code.length !== 4) return netMsg('bad');
   leaveNet(); netMsg('busy');
@@ -2223,12 +2232,22 @@ function joinRoom(code) {
   peer.on('open', id => {
     if (NET.host) return; // a reconnect to the matchmaker, not a new join
     const c = peer.connect(ROOM_PREFIX + code, { serialization: 'json' });
-    c.on('open', () => { clearTimeout(NET.joinTO); NET.role = 'client'; NET.myId = id; NET.host = c; NET.code = code; NET.rxT = T; netMsg('ok'); if (myColor != null) c.send({ t: 'c', c: myColor }); });
-    c.on('data', d => { if (d && d.t === 's' && Array.isArray(d.p) && Array.isArray(d.m) && Array.isArray(d.c)) { view = d; NET.rxT = T; } });
-    c.on('close', () => { if (NET.host === c) { netMsg('idle'); leaveNet(); resetAll(); } });
+    c.on('open', () => { clearTimeout(NET.joinTO); NET.role = 'client'; NET.myId = id; NET.host = c; NET.code = code; NET.pub = PUB.on = qi >= 0; typed = qi >= 0 ? '' : typed; NET.rxT = T; netMsg('ok'); if (myColor != null) c.send({ t: 'c', c: myColor }); });
+    c.on('data', d => { if (d && d.t === 'full') { if (qi >= 0 && NET.peer === peer) quickPlay(qi + 1, att); else if (NET.peer === peer) { netMsg('bad'); leaveNet(); } return; } if (d && d.t === 's' && Array.isArray(d.p) && Array.isArray(d.m) && Array.isArray(d.c)) { view = d; NET.rxT = T; } });
+    c.on('close', () => { if (NET.host === c) { const again = NET.pub; netMsg('idle'); leaveNet(); resetAll(); if (again) setTimeout(() => { if (!NET.peer) quickPlay(0); }, 1200); } }); // a public room's host left: find another room
     c.on('error', () => {});
   });
-  peer.on('error', e => { if (NET.peer !== peer) return; if (NET.role === 'client' && e && e.type === 'peer-unavailable') return; netMsg('bad'); if (NET.role !== 'client') leaveNet(); });
+  peer.on('error', e => {
+    if (NET.peer !== peer) return; if (NET.role === 'client' && e && e.type === 'peer-unavailable') return;
+    if (qi >= 0 && NET.role !== 'client' && e && e.type === 'peer-unavailable') return hostRoom(0, code, qi, att); // nobody has opened this public room yet: open it
+    netMsg('bad'); if (NET.role !== 'client') leaveNet();
+  });
+}
+// Quick play: no code. The public rooms PUBA, PUBB... fill up in order: join the first one with a free place, or open it if nobody has.
+const PUBS = ['PUBA', 'PUBB', 'PUBC', 'PUBD', 'PUBE', 'PUBF'];
+function quickPlay(i = 0, att = 0) {
+  if (!window.Peer || i >= PUBS.length || att > 10) { leaveNet(); return netMsg('bad'); }
+  joinRoom(PUBS[i], i, att);
 }
 function onHostData(id, d) {
   const p = players.get(id); if (!p || !d) return;
@@ -2771,7 +2790,7 @@ function xrStep(dt) {
   const wasHeld = hands.some(h => h.touch);
   if (!wasHeld) { vel.y -= CFG.gravity * dt; rig.position.addScaledVector(vel, dt); }
   rig.updateMatrixWorld(true);
-  sum.set(0, 0, 0); let n = 0;
+  sum.set(0, 0, 0); let n = 0, fresh = false;
   for (const h of hands) {
     if (!h.src) { h.touch = false; continue; }
     h.h.copy(h.grip.position).sub(camera.position).multiplyScalar(CFG.armLen).add(camera.position).applyMatrix4(rig.matrixWorld); // long ape arms: reach out farther than your real hands
@@ -2782,18 +2801,18 @@ function xrStep(dt) {
     h.hv.copy(tmp2).sub(h.lp).multiplyScalar(1 / Math.max(dt, 1e-3)).applyQuaternion(rig.quaternion); h.lp.copy(tmp2);
     tmp.copy(h.h); push(tmp, CFG.handR, h.res);
     const inward = h.res.pen || h.res.touch ? -h.hv.dot(h.res.n) : 0; // + while the hand is moving into the surface it touches
-    if (h.touch && h.res.touch) { off.subVectors(h.last, h.h); if (inward < -CFG.letGo || off.dot(h.n) < -0.002) { h.touch = false; continue; } } // pulling away lets go at once
-    else if (h.res.pen && inward > CFG.grabSpeed) { off.subVectors(tmp, h.h); (h.n || (h.n = V())).copy(h.res.n); if (!h.touch) contact(h); } // a hand only grabs when it pushes INTO something
-    else { h.touch = false; if (h.res.pen) { h.rest = true; h.h.copy(tmp); } continue; } // resting on a surface: no grip
+    if (h.touch && h.res.touch) { off.subVectors(h.last, h.h); if (inward < -CFG.letGo || off.dot(h.n) < -0.002) { h.touch = false; h.coolT = T + 0.15; continue; } } // pulling away lets go at once
+    else if (h.res.pen && inward > (T < (h.coolT || 0) ? 1.2 : CFG.grabSpeed)) { off.subVectors(tmp, h.h); if (off.length() > 0.02) off.setLength(0.02); (h.n || (h.n = V())).copy(h.res.n); if (!h.touch) { contact(h); fresh = true; } } // (a hand already sunk into the floor is eased out, never flung out) // a hand only grabs when it pushes INTO something
+    else { if (h.touch) h.coolT = T + 0.15; h.touch = false; if (h.res.pen) { h.rest = true; h.h.copy(tmp); } continue; } // resting on a surface: no grip
     h.touch = true; sum.add(off); n++;
   }
   if (n) {
     sum.divideScalar(n); if (sum.length() > CFG.maxStep) sum.setLength(CFG.maxStep);
-    rig.position.add(sum); hist.push([sum.clone().divideScalar(dt), T]); while (hist.length && T - hist[0][1] > 0.22) hist.shift(); vel.set(0, 0, 0);
+    rig.position.add(sum); if (!fresh) hist.push([sum.clone().divideScalar(dt), T]); while (hist.length && T - hist[0][1] > 0.22) hist.shift(); vel.set(0, 0, 0);
   } else if (wasHeld) {
     // let go: fly off with the strongest recent push (a push from longer ago counts for less), not the slow end of the stroke
     vel.set(0, 0, 0); let best = 0; for (const [v, t] of hist) { const w = Math.max(0, 1 - (T - t) / 0.3), m = v.length() * w; if (m > best) { best = m; vel.copy(v).multiplyScalar(w); } }
-    vel.multiplyScalar(CFG.jumpMul); if (vel.length() > CFG.maxSpeed) vel.setLength(CFG.maxSpeed); hist.length = 0;
+    vel.multiplyScalar(CFG.jumpMul); if (vel.length() < CFG.launchMin) vel.set(0, 0, 0); else if (vel.length() > CFG.maxSpeed) vel.setLength(CFG.maxSpeed); hist.length = 0; // a tiny push is not a jump
   }
   for (const h of hands) if (h.src) {
     h.last.copy(h.h).add(sum); h.mesh.visible = true; h.mesh.position.copy(h.last); h.mesh.quaternion.copy(rig.quaternion).multiply(h.grip.quaternion);
@@ -3751,7 +3770,7 @@ addEventListener('resize', () => {
 });
 
 // Debug handle for testing: open the page with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.HP = { pressPanel, get T() { return T; }, set T(v) { T = v; }, xrStep, hands, G, BACKDROP, DRS, SONG, get cDur() { return C_DUR; }, CH, HALL, hallS, hallAt, startChase, resetChase, chaseCaught, giant, GB, HG, PITS, inHall, get audio() { return { ac, master, rainHi, rainLo, crickets, mBus, cBus, lBus }; }, SFX, BED, syncSelf, cols, push, mkRes, CFG, VOICE, micStart, EV, MARI, BATS, FLY, fireEv, hitBar, K, lurkView, lurker, TH, inThroat, thOpen, DR, vig, snd: { scream, shriek, keen, stomp, chitter, clawPlant, lClick, lInhale, lStepSound, splash, iceCrack, croak, iceBoom, owl, twigSnap, gust, rockfall, creak, bloop, thunder, chime, touchSound, doomHit, sfx }, WX, MUSIC, toggleMusic, G, M, C, LS, LV, LM, mapOf, spawnOf, players, rig, me, NET, MIC, avatars, DOOM, startDoom, scene, camera, THREE, panels, keys, node, applyQuality, teleport, renderer, GHOST, ghost, mirror, get selfA() { return selfA; }, get view() { return view; }, get fps() { return fps; }, get quality() { return quality; } };
+if (new URLSearchParams(location.search).has('debug')) window.HP = { quickPlay, pressPanel, get T() { return T; }, set T(v) { T = v; }, xrStep, hands, G, BACKDROP, DRS, SONG, get cDur() { return C_DUR; }, CH, HALL, hallS, hallAt, startChase, resetChase, chaseCaught, giant, GB, HG, PITS, inHall, get audio() { return { ac, master, rainHi, rainLo, crickets, mBus, cBus, lBus }; }, SFX, BED, syncSelf, cols, push, mkRes, CFG, VOICE, micStart, EV, MARI, BATS, FLY, fireEv, hitBar, K, lurkView, lurker, TH, inThroat, thOpen, DR, vig, snd: { scream, shriek, keen, stomp, chitter, clawPlant, lClick, lInhale, lStepSound, splash, iceCrack, croak, iceBoom, owl, twigSnap, gust, rockfall, creak, bloop, thunder, chime, touchSound, doomHit, sfx }, WX, MUSIC, toggleMusic, G, M, C, LS, LV, LM, mapOf, spawnOf, players, rig, me, NET, MIC, avatars, DOOM, startDoom, scene, camera, THREE, panels, keys, node, applyQuality, teleport, renderer, GHOST, ghost, mirror, get selfA() { return selfA; }, get view() { return view; }, get fps() { return fps; }, get quality() { return quality; } };
 
 // ---------- Main loop ----------
 const clock = new THREE.Clock(); const lastMe = V(); let mySpd = 0;
