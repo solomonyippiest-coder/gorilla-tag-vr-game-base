@@ -150,7 +150,10 @@ button:focus-visible{outline:3px solid var(--ember);outline-offset:4px}
 // ---------- Tuning (tweak these first) ----------
 const CFG = {
   handR: 0.06, skin: 0.02,          // hand size, and how close a hand must stay to keep its grip
-  jumpMul: 1.15, maxSpeed: 6.5,     // fling strength and cap (m/s)
+  jumpMul: 1.2, maxSpeed: 7,        // fling strength and cap (m/s)
+  grabSpeed: 0.3, letGo: 0.12,      // a hand grabs a surface only while moving into it faster than this (m/s), and lets go when it moves away faster than the second
+  armLen: 1.25,                     // ape arms: your hands reach this many times farther from your head than in real life
+  drag: 3.5,                        // how fast sliding on the ground dies away (per second)
   maxStep: 0.35, gravity: 9.8,
   headR: 0.18, bodyR: 0.22,
   deskSpeed: 4.2,
@@ -708,6 +711,12 @@ function icon(g, id, cx, cy, s, col) {
     case 'host': g.beginPath(); g.arc(0, 14, 10, 0, 7); g.fill(); for (const r of [28, 48]) { g.beginPath(); g.arc(0, 14, r, -2.5, -0.64); g.stroke(); } break;
     case 'join': P([[8, -42], [42, -42], [42, 42], [8, 42]]); g.stroke(); P([[-46, 0], [20, 0]]); g.stroke(); P([[0, -20], [20, 0], [0, 20]]); g.stroke(); break;
     case 'leave': P([[-32, -32], [32, 32]]); g.stroke(); P([[32, -32], [-32, 32]]); g.stroke(); break;
+    case 'v0': case 'v1': case 'v2': case 'v3': {
+      const n = +id[1]; g.beginPath(); g.moveTo(-44, -14); g.lineTo(-26, -14); g.lineTo(-4, -34); g.lineTo(-4, 34); g.lineTo(-26, 14); g.lineTo(-44, 14); g.closePath(); g.fill();
+      if (!n) { P([[12, -18], [46, 18]]); g.stroke(); P([[46, -18], [12, 18]]); g.stroke(); }
+      else for (let i = 0; i < n; i++) { g.beginPath(); g.arc(-4, 0, 16 + i * 14, -0.95, 0.95); g.stroke(); }
+      break;
+    }
     case 'q1': case 'q2': case 'q3': {
       const n = +id[1];
       for (let i = 0; i < 3; i++) { const h = 30 + i * 28, x = -38 + i * 30; if (i < n) g.fillRect(x, 44 - h, 20, h); else { g.lineWidth = 5; g.strokeRect(x + 2, 46 - h, 16, h - 4); } }
@@ -1376,6 +1385,18 @@ makePanel(1.2, 0.78, 600, 390, LOBBY.x - 4.76, 1.2, LOBBY.z, Math.PI / 2, -0.5, 
 const colorBtns = COLORS.map((c, i) => ({ id: 'c' + i, color: c, x: (i % 4) / 4, y: (i / 4 | 0) * 0.5, w: 0.25, h: 0.5 }));
 makePanel(1.2, 0.6, 480, 240, LOBBY.x + 4.97, 1.4, LOBBY.z + 3, -Math.PI / 2, 0, colorBtns, id => pickColor(COLORS[+id.slice(1)]));
 const qBtns = [['low', 'q1'], ['med', 'q2'], ['high', 'q3']].map(([id, ic], i) => ({ id, icon: ic, x: i / 3, y: 0.36, w: 1 / 3, h: 0.62 }));
+// Volume: four speakers (muted, quiet, medium, loud), saved on this device. Everything the game plays goes through one master gain.
+const VOLS = [0, 0.2, 0.45, 0.9];
+let volIdx = (() => { try { const v = parseInt(localStorage.getItem('hollowpines-vol'), 10); return v >= 0 && v < VOLS.length ? v : 2; } catch (e) { return 2; } })();
+const vBtns = VOLS.map((v, i) => ({ id: 'v' + i, icon: 'v' + i, x: i / 4, y: 0.06, w: 0.25, h: 0.88 }));
+let volPanel = null, volReady = false; // volReady: the audio variables exist (they are declared further down)
+function applyVolume(i) {
+  volIdx = i; try { localStorage.setItem('hollowpines-vol', String(i)); } catch (e) {}
+  if (volReady && master && ac) master.gain.setTargetAtTime(VOLS[i], ac.currentTime, 0.03);
+  if (volPanel) { volPanel.buttons.forEach(b => b.color = b.id === 'v' + i ? 0x8a5a22 : null); volPanel.draw(); }
+}
+volPanel = makePanel(1.2, 0.32, 480, 128, LOBBY.x - 4.97, 1.45, LOBBY.z + 1.55, Math.PI / 2, 0, vBtns, id => applyVolume(+id[1]));
+applyVolume(volIdx); volReady = true;
 qualityPanel = makePanel(1.2, 0.6, 480, 240, LOBBY.x - 4.97, 1.45, LOBBY.z + 3, Math.PI / 2, 0, qBtns, id => { QA.manual = true; applyQuality(id); }, g => {
   fpsBar(g, 24, 22, 432, 52);
 });
@@ -1697,7 +1718,7 @@ const hands = [0, 1].map(i => {
   const grip = renderer.xr.getControllerGrip(i); rig.add(grip);
   const H = makeHand(handMat, 1), mesh = H.g; mesh.visible = false; scene.add(mesh);
   const h = { grip, mesh, H, c: 0.3, h: V(), last: V(), touch: false, src: null, side: '', fresh: true, res: mkRes(), tapT: 0, key: null };
-  grip.addEventListener('connected', e => { h.src = e.data; h.side = e.data.handedness; h.fresh = true; H.setSide(h.side === 'left' ? -1 : 1); if (h.side === 'left') grip.add(wristMesh); });
+  grip.addEventListener('connected', e => { h.src = e.data; h.side = e.data.handedness; h.fresh = true; H.setSide(h.side === 'left' ? -1 : 1); if (h.side === 'left') mesh.add(wristMesh); });
   grip.addEventListener('disconnected', () => { h.src = null; h.mesh.visible = false; });
   return h;
 });
@@ -1828,7 +1849,7 @@ function initAudio() {
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { ac = null; return; }
   if (master) return;
   const comp = ac.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 6; comp.connect(ac.destination);
-  master = ac.createGain(); master.gain.value = 0.9; master.connect(comp);
+  master = ac.createGain(); master.gain.value = VOLS[volIdx]; master.connect(comp);
   panner = ac.createPanner(); panner.panningModel = 'HRTF'; panner.distanceModel = 'inverse'; panner.refDistance = 2.5; panner.rolloffFactor = 1.1; panner.maxDistance = 80;
   muffle = ac.createBiquadFilter(); muffle.type = 'lowpass'; muffle.frequency.value = 18000;
   mBus = ac.createGain(); mBus.connect(muffle).connect(panner).connect(master);
@@ -2753,19 +2774,25 @@ function xrStep(dt) {
   sum.set(0, 0, 0); let n = 0;
   for (const h of hands) {
     if (!h.src) { h.touch = false; continue; }
-    h.h.copy(h.grip.position).applyMatrix4(rig.matrixWorld);
-    if (h.fresh) { h.last.copy(h.h); h.fresh = false; }
+    h.h.copy(h.grip.position).sub(camera.position).multiplyScalar(CFG.armLen).add(camera.position).applyMatrix4(rig.matrixWorld); // long ape arms: reach out farther than your real hands
+    // how fast your real hand is moving, in your own space (long arms included)
+    if (!h.lp) h.lp = V(); if (!h.hv) h.hv = V();
+    tmp2.copy(h.grip.position).sub(camera.position).multiplyScalar(CFG.armLen).add(camera.position);
+    if (h.fresh) { h.last.copy(h.h); h.lp.copy(tmp2); h.hv.set(0, 0, 0); h.fresh = false; }
+    h.hv.copy(tmp2).sub(h.lp).multiplyScalar(1 / Math.max(dt, 1e-3)).applyQuaternion(rig.quaternion); h.lp.copy(tmp2);
     tmp.copy(h.h); push(tmp, CFG.handR, h.res);
-    if (h.touch && h.res.touch) off.subVectors(h.last, h.h);
-    else if (h.res.pen) { off.subVectors(tmp, h.h); if (!h.touch) contact(h); }
-    else { h.touch = false; continue; }
+    const inward = h.res.pen || h.res.touch ? -h.hv.dot(h.res.n) : 0; // + while the hand is moving into the surface it touches
+    if (h.touch && h.res.touch) { off.subVectors(h.last, h.h); if (inward < -CFG.letGo || off.dot(h.n) < -0.002) { h.touch = false; continue; } } // pulling away lets go at once
+    else if (h.res.pen && inward > CFG.grabSpeed) { off.subVectors(tmp, h.h); (h.n || (h.n = V())).copy(h.res.n); if (!h.touch) contact(h); } // a hand only grabs when it pushes INTO something
+    else { h.touch = false; if (h.res.pen) { h.rest = true; h.h.copy(tmp); } continue; } // resting on a surface: no grip
     h.touch = true; sum.add(off); n++;
   }
   if (n) {
     sum.divideScalar(n); if (sum.length() > CFG.maxStep) sum.setLength(CFG.maxStep);
-    rig.position.add(sum); hist.push(sum.clone().divideScalar(dt)); if (hist.length > 6) hist.shift(); vel.set(0, 0, 0);
+    rig.position.add(sum); hist.push([sum.clone().divideScalar(dt), T]); while (hist.length && T - hist[0][1] > 0.22) hist.shift(); vel.set(0, 0, 0);
   } else if (wasHeld) {
-    vel.set(0, 0, 0); hist.forEach(v => vel.add(v)); if (hist.length) vel.divideScalar(hist.length);
+    // let go: fly off with the strongest recent push (a push from longer ago counts for less), not the slow end of the stroke
+    vel.set(0, 0, 0); let best = 0; for (const [v, t] of hist) { const w = Math.max(0, 1 - (T - t) / 0.3), m = v.length() * w; if (m > best) { best = m; vel.copy(v).multiplyScalar(w); } }
     vel.multiplyScalar(CFG.jumpMul); if (vel.length() > CFG.maxSpeed) vel.setLength(CFG.maxSpeed); hist.length = 0;
   }
   for (const h of hands) if (h.src) {
@@ -2774,7 +2801,7 @@ function xrStep(dt) {
     h.c += (want - h.c) * Math.min(1, dt * 18); poseHand(h.H, h.c, T * 3 + (h.side === 'left' ? 1 : 0));
   }
   camera.getWorldPosition(head); bodyPush(head, CFG.headR);
-  torso.copy(head).y -= 0.42; if (bodyPush(torso, CFG.bodyR) && !n) { vel.x *= 0.9; vel.z *= 0.9; }
+  torso.copy(head).y -= 0.42; if (bodyPush(torso, CFG.bodyR) && !n && vel.y < 0.3) { const k = Math.exp(-dt * CFG.drag); vel.x *= k; vel.z *= k; } // ground drag (gentle, so a push carries you), none while taking off
   const r = hands.find(h => h.side === 'right' && h.src && h.src.gamepad);
   const ax = r ? (r.src.gamepad.axes[2] || 0) : 0;
   if (Math.abs(ax) > 0.7 && !turnLock) { turnLock = true; snap(-Math.sign(ax) * Math.PI / 4); }
@@ -3314,7 +3341,7 @@ function doomCrash() { // the frame stutters, the sound jams on one ugly loop, t
     const len = ac.sampleRate * 0.075 | 0, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0), gl = sfxOk('glitch') && SFX.glitch[0].getChannelData(0);
     if (gl) { const o = Math.random() * Math.max(0, gl.length - len * 2) | 0; for (let i = 0; i < len; i++) d[i] = gl[(o + i * 2) % gl.length]; } // a scrap of a real glitch, stuck
     else for (let i = 0; i < len; i++) { const ph = i / ac.sampleRate; d[i] = clamp(((ph * 113) % 1 - 0.5) * 1.6 + (Math.random() - 0.5) * 0.9 + Math.sign(Math.sin(ph * 2 * Math.PI * 1870)) * 0.3, -1, 1); }
-    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; const g = ac.createGain(); g.gain.value = 0.8; src.connect(g).connect(ac.destination); src.start();
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; const g = ac.createGain(); g.gain.value = 0.8; src.connect(g).connect(master); src.start();
   }
   try { hands.forEach(h => h.src && h.src.gamepad && h.src.gamepad.hapticActuators && h.src.gamepad.hapticActuators[0].pulse(1, 1400)); } catch (e) {}
   shadow.visible = true; camera.getWorldDirection(dir); shadow.position.copy(head).addScaledVector(dir, 0.45).setY(head.y - 2.58); shadow.rotation.y = Math.atan2(-dir.x, -dir.z);
@@ -3724,7 +3751,7 @@ addEventListener('resize', () => {
 });
 
 // Debug handle for testing: open the page with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.HP = { BACKDROP, DRS, SONG, get cDur() { return C_DUR; }, CH, HALL, hallS, hallAt, startChase, resetChase, chaseCaught, giant, GB, HG, PITS, inHall, get audio() { return { ac, master, rainHi, rainLo, crickets, mBus, cBus, lBus }; }, SFX, BED, syncSelf, cols, push, mkRes, CFG, VOICE, micStart, EV, MARI, BATS, FLY, fireEv, hitBar, K, lurkView, lurker, TH, inThroat, thOpen, DR, vig, snd: { scream, shriek, keen, stomp, chitter, clawPlant, lClick, lInhale, lStepSound, splash, iceCrack, croak, iceBoom, owl, twigSnap, gust, rockfall, creak, bloop, thunder, chime, touchSound, doomHit, sfx }, WX, MUSIC, toggleMusic, G, M, C, LS, LV, LM, mapOf, spawnOf, players, rig, me, NET, MIC, avatars, DOOM, startDoom, scene, camera, THREE, panels, keys, node, applyQuality, teleport, renderer, GHOST, ghost, mirror, get selfA() { return selfA; }, get view() { return view; }, get fps() { return fps; }, get quality() { return quality; } };
+if (new URLSearchParams(location.search).has('debug')) window.HP = { pressPanel, get T() { return T; }, set T(v) { T = v; }, xrStep, hands, G, BACKDROP, DRS, SONG, get cDur() { return C_DUR; }, CH, HALL, hallS, hallAt, startChase, resetChase, chaseCaught, giant, GB, HG, PITS, inHall, get audio() { return { ac, master, rainHi, rainLo, crickets, mBus, cBus, lBus }; }, SFX, BED, syncSelf, cols, push, mkRes, CFG, VOICE, micStart, EV, MARI, BATS, FLY, fireEv, hitBar, K, lurkView, lurker, TH, inThroat, thOpen, DR, vig, snd: { scream, shriek, keen, stomp, chitter, clawPlant, lClick, lInhale, lStepSound, splash, iceCrack, croak, iceBoom, owl, twigSnap, gust, rockfall, creak, bloop, thunder, chime, touchSound, doomHit, sfx }, WX, MUSIC, toggleMusic, G, M, C, LS, LV, LM, mapOf, spawnOf, players, rig, me, NET, MIC, avatars, DOOM, startDoom, scene, camera, THREE, panels, keys, node, applyQuality, teleport, renderer, GHOST, ghost, mirror, get selfA() { return selfA; }, get view() { return view; }, get fps() { return fps; }, get quality() { return quality; } };
 
 // ---------- Main loop ----------
 const clock = new THREE.Clock(); const lastMe = V(); let mySpd = 0;
