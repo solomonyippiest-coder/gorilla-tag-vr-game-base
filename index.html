@@ -1888,6 +1888,7 @@ function makeHand(mat, side, grp = 'hand') { // built as a right hand, palm down
     F(inner, [x * 0.55, 0.004, 0.01], [x, 0.004, -0.03], 0.0105, 0.0125, { k: 0.006 }); F(f1, [0, 0, 0], [0, 0.001, -(L + 0.018)], 0.0118, 0.0108, { k: 0.002 }); F(f2, [0, 0, 0], [0, -0.001, -(L * 0.8 + 0.012)], 0.0114, 0.0092, { k: 0.002, col: LEATHER }); return [f1, f2];
   });
   for (const [x] of FING) fe(inner, mat, grp, [0.0105, 0.008, 0.0105], [x, 0.012, -0.033], { k: 0.006, col: LEATHER }); // knuckles
+  for (const [x, z, q] of [[0.018, 0.012, 0.0075], [-0.014, 0.03, 0.006], [0.004, -0.012, 0.005]]) fe(inner, mat, grp, [q, q, q], [x, 0.022, z], { k: 0.003, col: [1.5, 0.85, 0.75] }); // warts
   const t1 = joint(inner, -0.04, -0.006, -0.004), t2 = joint(t1, 0, 0, -0.036); F(t1, [0.012, 0, 0.012], [0, 0, -0.036], 0.0165, 0.0135, { k: 0.01 }); F(t2, [0, 0, 0], [0, 0, -0.027], 0.0135, 0.0115, { k: 0.005, col: LEATHER });
   const H = { g, inner, fingers, thumb: [t1, t2] };
   H.setSide = sd => { inner.scale.x = sd; inner.rotation.z = -sd * Math.PI / 2; }; // palm turns inward like a real grip
@@ -1913,10 +1914,14 @@ const handSkins = {}, hands = [0, 1].map(i => {
 });
 const handBy = side => hands.find(h => h.side === side && h.src) || hands.find(h => h.src);
 const avatars = new Map(), orbG = new THREE.SphereGeometry(0.045, 10, 8);
-const eyeWhite = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x606060 }), pupilMat = new THREE.MeshBasicMaterial({ color: 0x050505 });
+const eyeWhite = new THREE.MeshLambertMaterial({ color: 0xfff0c4, emissive: 0x584c34 }), pupilMat = new THREE.MeshBasicMaterial({ color: 0x050505 });
 const mouthMat = new THREE.MeshBasicMaterial({ color: 0x1e0707 }), tongueMat = new THREE.MeshLambertMaterial({ color: 0xe8607e, emissive: 0x2a0a10 });
-const toothMat = new THREE.MeshLambertMaterial({ color: 0xfffbe8, emissive: 0x444444 }), browMat = new THREE.MeshLambertMaterial({ color: 0x1c1410 });
+const toothMat = new THREE.MeshLambertMaterial({ color: 0xfffbe8, vertexColors: true, emissive: 0x2a2414 }), browMat = new THREE.MeshLambertMaterial({ color: 0x1c1410 });
 const buckG = new THREE.CapsuleGeometry(0.0085, 0.012, 3, 8).scale(1.1, 1, 0.5), browG = new THREE.CapsuleGeometry(0.0095, 0.04, 4, 8).rotateZ(Math.PI / 2).scale(1, 1, 0.9), lidG = white(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, 1.25)), glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const RED = [1.15, 0.62, 0.55], WART = [0.95, 0.5, 0.42], BAG = [0.62, 0.42, 0.5], LIP = [0.95, 0.5, 0.48], droolMat = new THREE.MeshLambertMaterial({ color: 0xcfe6dc, emissive: 0x33403a, transparent: true, opacity: 0.6 });
+function oneMesh(key, list, mat) { // several small parts as one mesh, made once and shared
+  let g = RIGID.get(key); if (!g) { const G = triGeo(1); for (const m of list) { m.updateMatrix(); G.add(m.geometry, m.userData.col || ONE3, m.matrix); } g = G.done(); RIGID.set(key, g); } return new THREE.Mesh(g, mat);
+}
 let APE = null; // the ape's skin is sculpted once; every player's ape shares it and only brings its own colours
 function dropAvatar(a) { // free the ape's own materials (shared geometry and textures stay)
   scene.remove(a.o);
@@ -1932,36 +1937,51 @@ function avatar(id, color) {
   // head: a domed skull with a crest, heavy jowls and a scruffy tuft
   fe(head, fur, H, [0.15, 0.142, 0.158], [0, 0.03, 0.012]); fe(head, fur, H, [0.055, 0.06, 0.125], [0, 0.135, 0.015], { k: 0.06 }); fe(head, fur, H, [0.135, 0.085, 0.115], [0, -0.085, 0.005]); fl(head, fur, H, [0, -0.1, 0.04], [0, -0.21, 0.05], 0.105, 0.12);
   for (const s of [-1, 1]) { fe(head, fur, H, [0.05, 0.075, 0.06], [s * 0.115, -0.045, -0.045]); fl(head, fur, H, [s * 0.05, 0.12, -0.09], [s * 0.13, 0.06, -0.075], 0.032, 0.03, { k: 0.03 }); }
-  for (let i = 0; i < 5; i++) { const z = -0.085 + i * 0.048, x = i % 2 ? 0.012 : -0.012, u = 0.028 - Math.abs(i - 1.2) * 0.009; chain(head, fur, H, [[0, 0.155 - Math.max(0, i - 2) * 0.012, z], [x, 0.18 + u * 0.55 - Math.max(0, i - 2) * 0.016, z + 0.018], [x * 1.6, 0.185 + u - Math.max(0, i - 2) * 0.022, z + 0.062]], [0.036, 0.026, 0.01], { k: 0.022 }); } // a swept-back crest
-  const faceG = joint(head, 0, -0.01, -0.1);
-  faceG.add(rigid('apeFace', face, { cell: 0.0098, noise: 0.0007, nf: 60, uv: 3, ao: 1 }, R => {
-    fe(R, face, 0, [0.117, 0.105, 0.05], [0, 0.005, -0.03]); fe(R, face, 0, [0.085, 0.05, 0.066], [0, -0.06, -0.078]); fl(R, face, 0, [0, 0.045, -0.075], [0, -0.028, -0.118], 0.018, 0.026, { k: 0.02 });
-    for (const s of [-1, 1]) {
-      fl(R, face, 0, [s * 0.012, 0.07, -0.085], [s * 0.1, 0.062, -0.055], 0.021, 0.017, { k: 0.02 }); fe(R, face, 0, [0.038, 0.034, 0.03], [s * 0.077, -0.025, -0.06], { k: 0.025 });
-      fe(R, face, 0, [0.022, 0.016, 0.018], [s * 0.022, -0.032, -0.128], { k: 0.01 }); fe(R, face, 0, [0.0098, 0.0075, 0.016], [s * 0.017, -0.037, -0.146], { cut: 1, k: 0.004, col: [0.12, 0.08, 0.08] });
-      fe(R, face, 0, [0.042, 0.038, 0.05], [s * 0.054, 0.03, -0.115], { cut: 1, k: 0.012, col: [0.45, 0.38, 0.36] }); fl(R, face, 0, [s * 0.045, -0.055, -0.13], [s * 0.078, -0.09, -0.085], 0.006, 0.006, { cut: 1, k: 0.012 });
-    }
-    chain(R, face, 0, [[-0.066, -0.085, -0.092], [-0.035, -0.076, -0.132], [0, -0.074, -0.142], [0.035, -0.076, -0.132], [0.066, -0.085, -0.092]], 0.0095, { k: 0.008, col: [0.78, 0.6, 0.56] });
+  fe(head, face, 'bald', [0.112, 0.07, 0.115], [0.008, 0.125, 0.025], { k: 0.02 }); for (const [x, y, z, q] of [[0.05, 0.185, -0.02, 0.014], [-0.045, 0.187, 0.04, 0.01], [0.02, 0.192, 0.07, 0.012]]) fe(head, face, 'bald', [q, q * 0.7, q], [x, y, z], { k: 0.006, col: WART }); // a lumpy bald patch
+  for (let i = 0; i < 9; i++) { const t = new THREE.Mesh(strandG, browMat); t.position.set(-0.075 + i * 0.019, 0.182 - Math.abs(i - 4) * 0.004, 0.01 + Math.sin(i * 4.7) * 0.05); t.rotation.set(Math.PI + 0.5 * Math.sin(i * 2.3), 0, (i - 4) * 0.2 + Math.sin(i * 7) * 0.3); t.scale.set(0.5, 0.3 + (i * 0.37 % 1) * 0.35, 0.5); head.add(t); } // the nine hairs it has left
+  const hairs = [], faceG = joint(head, 0, -0.01, -0.1);
+  faceG.add(rigid('apeFace', face, { cell: 0.0088, noise: 0.0016, nf: 55, uv: 3, ao: 1.1 }, R => {
+    const f = (s, p, o) => fe(R, face, 0, s, p, o), c = (p, q, o) => chain(R, face, 0, p, q, o);
+    f([0.12, 0.108, 0.05], [0, 0.005, -0.03]); f([0.092, 0.052, 0.062], [0, -0.062, -0.074]); fl(R, face, 0, [-0.004, 0.05, -0.075], [0.014, -0.02, -0.13], 0.017, 0.026, { k: 0.02 });
+    f([0.043, 0.034, 0.038], [0.012, -0.03, -0.152], { k: 0.014, col: RED }); f([0.026, 0.022, 0.026], [-0.028, -0.037, -0.137], { k: 0.01, col: RED }); f([0.03, 0.025, 0.027], [0.048, -0.034, -0.137], { k: 0.01, col: RED }); // a great bent potato of a nose
+    f([0.0125, 0.011, 0.02], [-0.021, -0.052, -0.158], { cut: 1, k: 0.004, col: DARK }); f([0.017, 0.013, 0.022], [0.034, -0.052, -0.162], { cut: 1, k: 0.004, col: DARK });
+    c([[-0.108, 0.058, -0.055], [-0.05, 0.078, -0.09], [0.005, 0.07, -0.096], [0.06, 0.1, -0.088], [0.11, 0.075, -0.05]], [0.019, 0.025, 0.02, 0.026, 0.02], { k: 0.018 }); // one crooked brow ridge
+    f([0.036, 0.034, 0.05], [-0.056, 0.022, -0.115], { cut: 1, k: 0.012, col: [0.5, 0.34, 0.38] }); f([0.05, 0.047, 0.05], [0.058, 0.038, -0.115], { cut: 1, k: 0.012, col: [0.5, 0.34, 0.38] });
+    for (const [s, y, w] of [[-1, -0.016, 0.034], [1, -0.013, 0.046]]) for (let b = 0; b < 2; b++) { const X = s * 0.06, Y = y - b * 0.017, W = w * (1 - b * 0.15); c([[X - W, Y + 0.012, -0.075], [X - W * 0.4, Y - 0.004, -0.098], [X + W * 0.4, Y - 0.004, -0.098], [X + W, Y + 0.012, -0.075]], 0.0105, { k: 0.006, col: BAG }); } // heavy bags under the eyes
+    f([0.042, 0.052, 0.036], [-0.098, -0.07, -0.04], { k: 0.022 }); f([0.036, 0.042, 0.034], [0.1, -0.058, -0.042], { k: 0.022 }); // hanging jowls
+    for (const [x, y, z, q] of [[0.036, -0.012, -0.176, 0.0125], [-0.094, -0.03, -0.082, 0.014], [-0.076, -0.052, -0.098, 0.009], [0.1, -0.042, -0.078, 0.011], [-0.03, 0.095, -0.09, 0.0115], [0.082, -0.075, -0.09, 0.009]]) f([q, q, q], [x, y, z], { k: 0.003, col: WART });
+    c([[-0.076, -0.098, -0.08], [-0.04, -0.079, -0.132], [0, -0.075, -0.142], [0.035, -0.07, -0.134], [0.07, -0.08, -0.09]], [0.009, 0.013, 0.011, 0.015, 0.009], { k: 0.007, col: LIP });
   }));
+  for (const [x, y, z, a, k] of [[0.036, -0.002, -0.184, 2.7, 0.1], [0.03, -0.055, -0.166, 0.2, 0.09], [0.04, -0.055, -0.166, -0.35, 0.075], [-0.022, -0.055, -0.16, -0.1, 0.085], [-0.096, -0.03, -0.094, 1.9, 0.12]]) { const h = new THREE.Mesh(strandG, browMat); h.position.set(x, y, z); h.rotation.z = a; h.scale.set(0.3, k, 0.3); hairs.push(h); } // nose hairs and wart hairs
+  faceG.add(oneMesh('apeHairs', hairs, browMat));
   const mouth = ball(mouthMat, [0.06, 0.008, 0.03], [0, -0.085, -0.124], faceG);
   const tongue = ball(tongueMat, [0.034, 0.008, 0.022], [0, -0.092, -0.128], faceG);
-  for (const sx of [-1, 1]) { const t = new THREE.Mesh(buckG, toothMat); t.position.set(sx * 0.011, -0.088, -0.142); faceG.add(t); } // buck teeth
-  const jaw = joint(faceG, 0, -0.088, -0.09); jaw.add(rigid('apeJaw', face, { cell: 0.0105, uv: 3, ao: 0.9 }, R => { fe(R, face, 0, [0.07, 0.019, 0.046], [0, -0.017, -0.03]); fe(R, face, 0, [0.05, 0.026, 0.034], [0, -0.03, -0.02]); chain(R, face, 0, [[-0.06, -0.006, -0.022], [-0.032, -0.006, -0.058], [0, -0.006, -0.068], [0.032, -0.006, -0.058], [0.06, -0.006, -0.022]], 0.0088, { k: 0.007, col: [0.78, 0.6, 0.56] }); }));
+  const teeth = (key, parent, list) => parent.add(oneMesh(key, list.map(([x, y, z, w, h, rz, c]) => { const t = new THREE.Mesh(buckG, toothMat); t.position.set(x, y, z); t.rotation.set(0, -x * 6, rz); t.scale.set(w, h, 1.3); t.userData.col = c; return t; }), toothMat));
+  const Y1 = [1, 0.86, 0.45], Y2 = [0.86, 0.66, 0.3], Y3 = [0.5, 0.34, 0.18];
+  teeth('apeUpper', faceG, [[-0.014, -0.093, -0.143, 1.25, 1.35, 0.16, Y1], [0.012, -0.087, -0.143, 0.9, 0.8, -0.25, Y3], [0.044, -0.088, -0.124, 0.8, 1.1, 0.35, Y2]]);
+  const jaw = joint(faceG, 0, -0.088, -0.09); jaw.add(rigid('apeJaw', face, { cell: 0.0095, uv: 3, ao: 0.9 }, R => { // an underbite with a fat, wet lower lip and a double chin
+    fe(R, face, 0, [0.08, 0.022, 0.058], [0, -0.021, -0.036]); fe(R, face, 0, [0.06, 0.03, 0.045], [0.004, -0.04, -0.034]); fe(R, face, 0, [0.075, 0.026, 0.04], [0, -0.066, -0.006], { k: 0.01 }); chain(R, face, 0, [[-0.07, -0.004, -0.026], [-0.04, -0.012, -0.07], [0.002, -0.013, -0.084], [0.042, -0.009, -0.07], [0.07, -0.002, -0.026]], [0.009, 0.0135, 0.0155, 0.0135, 0.009], { k: 0.007, col: LIP });
+    for (const [x, y, z, q] of [[-0.034, -0.042, -0.068, 0.0105], [0.03, -0.052, -0.07, 0.008]]) fe(R, face, 0, [q, q, q], [x, y, z], { k: 0.003, col: WART }); }));
+  teeth('apeLower', jaw, [[-0.044, 0.008, -0.062, 1.25, 1.5, 0.22, Y1], [-0.02, 0.0, -0.076, 0.9, 0.9, -0.3, Y2], [0.006, 0.002, -0.079, 1, 1.05, 0.12, Y1], [0.05, 0.004, -0.058, 1.05, 1.25, -0.3, Y2]]);
+  ball(droolMat, [0.0035, 0.026, 0.0035], [0.03, -0.04, -0.09], jaw);
   const eyes = [], brows = [], ears = [];
   for (const sx of [-1, 1]) {
-    const eg = joint(faceG, sx * 0.054, 0.03, -0.1);
-    const R = sx > 0 ? 0.045 : 0.037; // mismatched googly eyes
+    const eg = joint(faceG, sx * 0.057, sx > 0 ? 0.038 : 0.021, -0.1);
+    const R = sx > 0 ? 0.054 : 0.034; // badly mismatched googly eyes
     ball(eyeWhite, [R, R, R], [0, 0, 0], eg); const pu = ball(pupilMat, [R * 0.3, R * 0.3, R * 0.3], [0, 0, -R * 1.1], eg); ball(glintMat, [0.34, 0.34, 0.34], [-0.35, 0.42, -0.72], pu);
-    eyes.push({ eg, R, ir: ball(iris, [R * 0.52, R * 0.52, R * 0.52], [0, 0, -R * 0.75], eg), pu });
-    const lid = new THREE.Mesh(lidG, face); lid.scale.setScalar(R * 1.1); lid.rotation.x = 0.5 + (sx > 0 ? 0 : -0.18); eg.add(lid);
-    const br = new THREE.Mesh(browG, browMat); br.position.set(sx * 0.054, 0.088, -0.125); faceG.add(br); brows.push({ br, sx });
-    const ear = joint(head, sx * 0.15, 0.03, 0.005); ears.push({ ear, sx });
+    eyes.push({ eg, R, lazy: sx < 0, ir: ball(iris, [R * 0.52, R * 0.52, R * 0.52], [0, 0, -R * 0.75], eg), pu });
+    const lid = new THREE.Mesh(lidG, face); lid.scale.setScalar(R * 1.1); lid.rotation.z = sx * 0.22; lid.rotation.x = sx > 0 ? 0.3 : 0.02; eg.add(lid);
+    const br = new THREE.Mesh(browG, browMat); br.scale.set(1.45, 1.7, 1.3); br.position.set(sx * 0.044, 0.088, -0.128); faceG.add(br); brows.push({ br, sx, y: sx > 0 ? 0.108 : 0.076 });
+    const ear = joint(head, sx * 0.145, sx > 0 ? 0.035 : 0.005, 0.005); ear.scale.setScalar(sx > 0 ? 1.65 : 0.95); ear.rotation.y = sx * -0.45; ears.push({ ear, sx });
     ear.add(rigid('ear' + sx, face, { cell: 0.012, uv: 3, ao: 1.1 }, R => { const ring = []; for (let i = 0; i <= 8; i++) { const a = -2.2 + i * 0.55; ring.push([sx * (0.03 + 0.008 * Math.cos(a)), 0.012 + Math.sin(a) * 0.052, 0.008 + Math.cos(a) * 0.045]); } chain(R, face, 0, ring, 0.0125, { k: 0.01 }); fe(R, face, 0, [0.012, 0.05, 0.043], [sx * 0.022, 0.01, 0.008], { col: [0.72, 0.52, 0.48] }); fl(R, face, 0, [0, -0.005, 0], [sx * 0.026, 0, -0.005], 0.026, 0.02); }));
   }
   // body: a gorilla's barrel chest, traps and shoulders, a round belly, a silver saddle on the back
-  fe(body, fur, G, [0.215, 0.2, 0.165], [0, 0.05, 0.005]); fe(body, fur, G, [0.2, 0.185, 0.17], [0, -0.13, -0.015]); fe(body, fur, G, [0.155, 0.1, 0.135], [0, -0.26, 0.01]); fe(body, fur, G, [0.17, 0.15, 0.08], [0, 0.1, 0.12], { col: [1.45, 1.45, 1.5], k: 0.07 }); fl(body, fur, G, [0, 0.14, 0.03], [0, 0.27, 0.03], 0.12, 0.105);
+  fe(body, fur, G, [0.215, 0.2, 0.165], [0, 0.05, 0.005]); fe(body, fur, G, [0.2, 0.185, 0.17], [0, -0.13, -0.015]); fe(body, fur, G, [0.215, 0.16, 0.19], [0, -0.17, -0.045]); fe(body, fur, G, [0.155, 0.1, 0.135], [0, -0.26, 0.01]); fe(body, fur, G, [0.17, 0.15, 0.08], [0, 0.1, 0.12], { col: [1.45, 1.45, 1.5], k: 0.07 }); fl(body, fur, G, [0, 0.14, 0.03], [0, 0.27, 0.03], 0.12, 0.105);
   for (const s of [-1, 1]) { fl(body, fur, G, [s * 0.03, 0.2, 0.04], [s * 0.19, 0.155, 0.01], 0.085, 0.085); fe(body, fur, G, [0.085, 0.1, 0.09], [s * 0.225, 0.13, 0]); fe(body, fur, G, [0.07, 0.07, 0.08], [s * 0.095, -0.29, -0.01], { k: 0.03 }); }
-  fe(body, face, 'chest', [0.082, 0.07, 0.036], [-0.07, 0.075, -0.148], { rot: [0.1, 0.36, 0.12], k: 0.045 }); fe(body, face, 'chest', [0.082, 0.07, 0.036], [0.07, 0.075, -0.148], { rot: [0.1, -0.36, -0.12], k: 0.045 }); fe(body, face, 'chest', [0.14, 0.155, 0.055], [0, -0.09, -0.15], { k: 0.05 }); fe(body, face, 'chest', [0.008, 0.007, 0.02], [0, -0.14, -0.2], { cut: 1, k: 0.006, col: [0.3, 0.2, 0.2] });
+  for (const s of [-1, 1]) fe(body, face, 'chest', [0.095, 0.075, 0.034], [s * 0.066, 0.06 - (s > 0 ? 0.012 : 0), -0.142], { rot: [0.12, -s * 0.36, s * 0.1], k: 0.05 }); // a saggy chest
+  fe(body, face, 'chest', [0.165, 0.15, 0.085], [0, -0.165, -0.175], { k: 0.022 }); fe(body, face, 'chest', [0.15, 0.05, 0.07], [0, -0.27, -0.15], { k: 0.015 }); fe(body, face, 'chest', [0.013, 0.011, 0.03], [0.006, -0.19, -0.262], { cut: 1, k: 0.008, col: [0.3, 0.18, 0.18] }); // a hanging gut
+  for (const [x, y, z, q] of [[-0.07, -0.13, -0.246, 0.014], [0.09, -0.22, -0.232, 0.012]]) fe(body, face, 'chest', [q, q, q], [x, y, z], { k: 0.004, col: WART });
+  for (let i = 0; i < 12; i++) { const t = new THREE.Mesh(strandG, browMat), x = Math.sin(i * 5.3) * 0.085, y = -0.02 - (i / 12) * 0.2; t.position.set(x, y, i < 3 ? -0.175 : -0.232 + x * x * 5); t.rotation.set(0.5, 0, Math.sin(i * 3.1) * 0.9); t.scale.set(0.35, 0.15 + (i * 0.37 % 1) * 0.1, 0.35); body.add(t); } // scraggly belly hair
   const LH = makeHand(handM, -1, 'handL'), RH = makeHand(handM, 1, 'handR'); LH.g.scale.setScalar(1.35); RH.g.scale.setScalar(1.35);
   o.add(LH.g, RH.g); scene.add(o);
   // Bind pose: standing, hands out to the sides. Then the whole ape becomes ONE skinned mesh: head, body, arms and hands.
@@ -1971,7 +1991,7 @@ function avatar(id, color) {
     const A = V(s * 0.22, 1.24, 0), Bp = hand.position, pr = [[0, 0.082], [0.22, 0.078], [0.45, 0.056], [0.55, 0.055], [0.72, 0.07], [0.9, 0.048], [1, 0.043]], P = t => { const p = A.clone().lerp(Bp, t); p.y -= 1.1; return p.toArray(); };
     for (let i = 1; i < pr.length; i++) fl(body, fur, G, P(pr[i - 1][0]), P(pr[i][0]), pr[i - 1][1], pr[i][1], { span: [body, hand, pr[i - 1][0], pr[i][0]] });
   }
-  const sm = skinify(o, new Set([faceG, ...ears.map(e => e.ear)]), { head: { cell: 0.0185, uv: 3.2, noise: 0.0022, nf: 42 }, body: { cell: 0.025, uv: 3.2, noise: 0.003, nf: 30, soft: 0.03 }, chest: { cell: 0.0165, uv: 2.5, ao: 0.6 }, handL: HANDC, handR: HANDC }, 0, APE); sm.userData.ape = true;
+  const sm = skinify(o, new Set([faceG, ...ears.map(e => e.ear)]), { head: { cell: 0.0185, uv: 3.2, noise: 0.0022, nf: 42 }, body: { cell: 0.025, uv: 3.2, noise: 0.003, nf: 30, soft: 0.03 }, chest: { cell: 0.0165, uv: 2.5, ao: 0.6 }, bald: { cell: 0.014, uv: 3, ao: 0.6, noise: 0.002, nf: 30 }, handL: HANDC, handR: HANDC }, 0, APE); sm.userData.ape = true;
   APE = sm.userData.built; LH.unfan(); RH.unfan();
   a = { skinned: true, mats: new Set([fur, face, iris]), o, head, body, hl: LH.g, hr: RH.g, LH, RH, faceG, mouth, tongue, jaw, eyes, brows, ears, color,
         t: { h: V(), l: V(), r: V(), y: 0, ql: new THREE.Quaternion(), qr: new THREE.Quaternion() }, init: false, v: 0, mo: 0, bul: 0, gl: 0.3, gr: 0.3 };
@@ -1992,11 +2012,12 @@ function animateFace(a, dt, v, gl, gr, eyeTo) { // the mouth follows the player'
   a.o.updateMatrixWorld(true); if (eyeTo) camW.copy(eyeTo); else camera.getWorldPosition(camW);
   for (const e of a.eyes) { // googly eyes: the pupils always find you
     e.eg.scale.setScalar(1 + B * 0.95 + Math.sin(T * 50) * 0.06 * B); e.eg.position.z = -0.1 - B * 0.05;
-    e.eg.worldToLocal(eyeT.copy(camW)).normalize(); if (eyeT.z > -0.35) { eyeT.z = -0.35; eyeT.normalize(); }
+    e.eg.worldToLocal(eyeT.copy(camW)).normalize(); if (e.lazy) { eyeT.x -= 0.5 + 0.12 * Math.sin(T * 0.7); eyeT.y -= 0.22 + 0.15 * Math.sin(T * 0.43); eyeT.normalize(); } // the lazy eye drifts off on its own
+    if (eyeT.z > -0.35) { eyeT.z = -0.35; eyeT.normalize(); }
     const R = e.R, pr = R * (0.3 - 0.14 * B);
     e.ir.position.copy(eyeT).multiplyScalar(R * 0.75); e.pu.position.copy(eyeT).multiplyScalar(R * 0.75 + R * 0.52 - pr * 0.45); e.pu.scale.setScalar(pr);
   }
-  for (const { br, sx } of a.brows) { br.position.y = 0.088 + m * 0.014 + B * 0.04; br.rotation.z = sx * (0.18 - B * 0.6); }
+  for (const { br, sx, y: by } of a.brows) { br.position.y = by + m * 0.014 + B * 0.04; br.rotation.z = sx * (0.18 - B * 0.6); }
   for (const { ear, sx } of a.ears) ear.rotation.z = sx * (Math.sin(T * 35) * 0.45 * B + m * 0.18);
   a.gl += (gl - a.gl) * Math.min(1, dt * 18); a.gr += (gr - a.gr) * Math.min(1, dt * 18);
   poseHand(a.LH, a.gl, T * 3 + 1); poseHand(a.RH, a.gr, T * 3);
