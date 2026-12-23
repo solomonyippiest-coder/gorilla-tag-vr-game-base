@@ -13,6 +13,10 @@ A wordless multiplayer horror game for VR headsets (Meta Quest), computers and p
 - **The Deep:** a cavern and its crawler.
 - **The Throat:** tight tunnels, and the lurker.
 - **The Run:** outrun a giant down a huge hall until the song ends.
+- **Sky Islands:** a trail of floating islands to jump along. Fall off and you start again.
+- **Ancient Dunes:** a desert with a pyramid to climb, columns, obelisks and palms.
+
+The maps are joined by stone portals: walk into one to travel to the map on its sign.
 
 Multiplayer works across VR, computer and phone players through PeerJS. Voice chat is optional.
 
@@ -46,8 +50,13 @@ Secrets: type 919191 to jump to the Run. 1 2 3 3 2 3 does something else.
 - **One big lobby:** you join automatically on your first tap or key press (no player limit). The first player hosts; if the host leaves someone reopens it. The globe button retries.
 - **Private rooms:** the keypad's four-colour code, as before.
 - Quick play joins strangers, and the mic is on by default.
-- Online play uses the public PeerJS cloud and TURN servers. It has only been tested against a local PeerJS server.
+- Online play uses the public PeerJS cloud and TURN servers. Two players have been tested joining through the real cloud, but from one computer, not from two different networks.
+- Other players' voices are twice as loud as before and carry farther.
 
 ## VR movement
 
 Hands grab only when pushed into a surface. A weak push does not launch you, so standing still no longer bounces.
+
+## 3D models
+
+There are no model files. Apes, monsters and hands are sculpted by code when the game loads: muscles, bones and carved hollows are blended into one skin, shaded in the creases and tied to the skeleton. Each has a lighter version for when it is far away. This adds about two seconds of loading on a desktop computer.
